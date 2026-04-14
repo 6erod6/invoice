@@ -1,0 +1,54 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: invoice-auth-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: invoice-auth-service
+  template:
+    metadata:
+      labels:
+        app: invoice-auth-service
+    spec:
+      containers:
+        - name: auth-service
+          image: localhost/invoice-auth-service:test
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+              name: http
+          envFrom:
+            - secretRef:
+                name: invoice-db-secret
+            - secretRef:
+                name: auth-service-secret
+          env:
+            - name: POSTGRES_HOST
+              value: invoice-db
+            - name: POSTGRES_PORT
+              value: "5432"
+          readinessProbe:
+            tcpSocket:
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: invoice-auth-service
+spec:
+  selector:
+    app: invoice-auth-service
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+  type: ClusterIP

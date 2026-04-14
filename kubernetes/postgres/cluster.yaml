@@ -1,0 +1,77 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: invoice-db-secret
+type: Opaque
+stringData:
+  POSTGRES_DB: invoice
+  POSTGRES_USER: ${POSTGRES_USER}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: invoice-db-pvc
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: invoice-db
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: invoice-db
+  template:
+    metadata:
+      labels:
+        app: invoice-db
+    spec:
+      imagePullSecrets:
+        - name: dhi-regcred
+      containers:
+        - name: postgres
+          image: dhi.io/postgres:18
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 5432
+              name: postgres
+          envFrom:
+            - secretRef:
+                name: invoice-db-secret
+          volumeMounts:
+            - name: postgres-data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            tcpSocket:
+              port: 5432
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: 5432
+            initialDelaySeconds: 30
+            periodSeconds: 20
+      volumes:
+        - name: postgres-data
+          persistentVolumeClaim:
+            claimName: invoice-db-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: invoice-db
+spec:
+  selector:
+    app: invoice-db
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+  type: ClusterIP
