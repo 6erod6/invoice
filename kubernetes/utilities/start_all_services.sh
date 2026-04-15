@@ -4,9 +4,25 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 START_POSTGRES_SCRIPT="${SCRIPT_DIR}/start_postgres_cluster.sh"
 DEPLOY_AUTH_SCRIPT="${SCRIPT_DIR}/deploy_auth_service_local.sh"
-IMAGE_TAG="${1:-localhost/invoice-auth-service:test}"
+DEPLOY_GATEWAY_SCRIPT="${SCRIPT_DIR}/deploy_user_gateway_local.sh"
+DEPLOY_DUCKDNS_SCRIPT="${SCRIPT_DIR}/deploy_duckdns.sh"
+K8S_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+NGINX_GATEWAY_DIR="${K8S_DIR}/nginx-gateway"
+KIND_CONFIG_PATH="${K8S_DIR}/kind/cluster.yaml"
+AUTH_IMAGE_TAG="${1:-localhost/invoice-auth-service:test}"
+USER_GATEWAY_IMAGE_TAG="${2:-localhost/invoice-user-gateway:test}"
+ENABLE_DUCKDNS="${ENABLE_DUCKDNS:-0}"
 KIND_CLUSTER_NAME="${KIND_CLUSTER_NAME:-kind}"
 KIND_CONTEXT="kind-${KIND_CLUSTER_NAME}"
+
+create_kind_cluster() {
+  if [[ -f "${KIND_CONFIG_PATH}" ]]; then
+    kind create cluster --name "${KIND_CLUSTER_NAME}" --config "${KIND_CONFIG_PATH}"
+    return
+  fi
+
+  kind create cluster --name "${KIND_CLUSTER_NAME}"
+}
 
 ensure_kind_cluster_running() {
   if ! command -v kind >/dev/null 2>&1; then
@@ -21,7 +37,7 @@ ensure_kind_cluster_running() {
 
   if ! kind get clusters 2>/dev/null | grep -Fxq "${KIND_CLUSTER_NAME}"; then
     echo "Kind cluster '${KIND_CLUSTER_NAME}' not found; creating it"
-    kind create cluster --name "${KIND_CLUSTER_NAME}"
+    create_kind_cluster
     kubectl config use-context "${KIND_CONTEXT}" >/dev/null
     return
   fi
@@ -40,7 +56,7 @@ ensure_kind_cluster_running() {
   NODE_IDS="$(docker ps -aq --filter "label=io.x-k8s.kind.cluster=${KIND_CLUSTER_NAME}" | tr '\n' ' ')"
   if [[ -z "${NODE_IDS// }" ]]; then
     echo "No Docker containers were found for kind cluster '${KIND_CLUSTER_NAME}'; recreating it"
-    kind create cluster --name "${KIND_CLUSTER_NAME}"
+    create_kind_cluster
   else
     echo "Starting kind cluster '${KIND_CLUSTER_NAME}'"
     docker start ${NODE_IDS} >/dev/null
@@ -62,12 +78,34 @@ if [[ ! -x "${DEPLOY_AUTH_SCRIPT}" ]]; then
   chmod +x "${DEPLOY_AUTH_SCRIPT}"
 fi
 
+if [[ ! -x "${DEPLOY_GATEWAY_SCRIPT}" ]]; then
+  chmod +x "${DEPLOY_GATEWAY_SCRIPT}"
+fi
+
+if [[ "${ENABLE_DUCKDNS}" == "1" && ! -x "${DEPLOY_DUCKDNS_SCRIPT}" ]]; then
+  chmod +x "${DEPLOY_DUCKDNS_SCRIPT}"
+fi
+
 ensure_kind_cluster_running
 
 echo "Starting Postgres cluster"
 "${START_POSTGRES_SCRIPT}"
 
-echo "Deploying auth service using image: ${IMAGE_TAG}"
-"${DEPLOY_AUTH_SCRIPT}" "${IMAGE_TAG}"
+echo "Deploying auth service using image: ${AUTH_IMAGE_TAG}"
+"${DEPLOY_AUTH_SCRIPT}" "${AUTH_IMAGE_TAG}"
+
+echo "Deploying user gateway using image: ${USER_GATEWAY_IMAGE_TAG}"
+"${DEPLOY_GATEWAY_SCRIPT}" "${USER_GATEWAY_IMAGE_TAG}"
+
+if [[ "${ENABLE_DUCKDNS}" == "1" ]]; then
+  echo "Deploying DuckDNS updater"
+  "${DEPLOY_DUCKDNS_SCRIPT}"
+else
+  echo "Skipping DuckDNS updater (set ENABLE_DUCKDNS=1 to enable)"
+fi
+
+echo "Applying nginx gateway manifests"
+kubectl apply -k "${NGINX_GATEWAY_DIR}"
+kubectl -n invoice rollout status deployment/invoice-nginx-gateway --timeout=180s
 
 echo "All services are started"

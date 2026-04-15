@@ -29,6 +29,10 @@ spec:
               value: invoice-db
             - name: POSTGRES_PORT
               value: "5432"
+            - name: RUN_ALEMBIC_ON_STARTUP
+              value: "1"
+            - name: ALEMBIC_STARTUP_COMMAND
+              value: upgrade head
           readinessProbe:
             tcpSocket:
               port: 8000

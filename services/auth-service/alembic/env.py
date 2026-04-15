@@ -8,7 +8,7 @@ from sqlalchemy import engine_from_config, pool
 
 from app.core.config import DATABASE_URL
 from app.db.base import Base
-from app.models import employee_subrole, user  # noqa: F401
+from app.models import employee_subrole, user, user_address  # noqa: F401
 
 config = context.config
 

@@ -1,0 +1,40 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: invoice-duckdns-updater
+spec:
+  schedule: "*/5 * * * *"
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: duckdns-updater
+              image: curlimages/curl:8.7.1
+              envFrom:
+                - secretRef:
+                    name: duckdns-secret
+              command:
+                - /bin/sh
+                - -ec
+                - |
+                  if [ -z "${DUCKDNS_DOMAINS:-}" ] || [ -z "${DUCKDNS_TOKEN:-}" ]; then
+                    echo "DUCKDNS_DOMAINS and DUCKDNS_TOKEN are required" >&2
+                    exit 1
+                  fi
+
+                  UPDATE_IP_PARAM=""
+                  if [ -n "${DUCKDNS_UPDATE_IP:-}" ]; then
+                    UPDATE_IP_PARAM="&ip=${DUCKDNS_UPDATE_IP}"
+                  fi
+
+                  RESPONSE="$(curl -fsSL "https://www.duckdns.org/update?domains=${DUCKDNS_DOMAINS}&token=${DUCKDNS_TOKEN}${UPDATE_IP_PARAM}")"
+                  if [ "${RESPONSE}" != "OK" ]; then
+                    echo "DuckDNS update failed: ${RESPONSE}" >&2
+                    exit 1
+                  fi
+
+                  echo "DuckDNS updated for ${DUCKDNS_DOMAINS}"

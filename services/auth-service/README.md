@@ -50,6 +50,12 @@ uvicorn app.main:app --reload
 ## API quick start
 
 1. Register: `POST /auth/register`
+	Registration payload supports normalized lowercase string fields:
+	`email`, `first_name`, `middle_name`, `last_name`, `phone_number`,
+	and `addresses` (optional list).
+	`password` must be at least 12 characters and include lowercase, uppercase,
+	a digit, and a special character.
+	`phone_number` must contain digits only.
 2. Get token: `POST /auth/token` (OAuth2 password form)
 3. Use token: `Authorization: Bearer <token>`
 4. Check profile: `GET /users/me`

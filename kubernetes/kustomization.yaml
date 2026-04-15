@@ -5,3 +5,4 @@ resources:
   - auth-service
   - nginx-gateway
   - postgres
+  - user-gateway

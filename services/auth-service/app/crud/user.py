@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import get_password_hash
 from app.models.employee_subrole import EmployeeSubRole
+from app.models.user_address import UserAddress
 from app.models.user import RoleEnum, User
 from app.schemas.user import UserCreate
 
@@ -45,11 +46,21 @@ def get_or_create_subroles(db: Session, names: list[str]) -> list[EmployeeSubRol
 
 
 def create_user(db: Session, user_in: UserCreate) -> User:
+    addresses = [
+        UserAddress(address=entry.address)
+        for entry in user_in.addresses
+        if entry.address is not None
+    ]
+
     user = User(
         email=user_in.email,
         hashed_password=get_password_hash(user_in.password),
-        full_name=user_in.full_name,
+        phone_number=user_in.phone_number,
+        first_name=user_in.first_name,
+        middle_name=user_in.middle_name,
+        last_name=user_in.last_name,
         role=user_in.role,
+        addresses=addresses,
     )
     if user_in.role == RoleEnum.EMPLOYEE:
         user.employee_subroles = get_or_create_subroles(db, user_in.employee_subroles)
